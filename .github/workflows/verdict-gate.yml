@@ -1,0 +1,82 @@
+name: VERDICT Gate
+
+on:
+  workflow_call:
+    inputs:
+      dataset:
+        description: Path to evaluation dataset
+        type: string
+        default: "data/sample"
+      judge:
+        description: "Judge to use: l0, l1, claude, openai"
+        type: string
+        default: "l0"
+      kappa_floor:
+        description: Minimum kappa threshold
+        type: string
+        default: "0.6"
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      OPENAI_API_KEY:
+        required: false
+    outputs:
+      kappa:
+        description: Cohen's kappa value
+        value: ${{ jobs.gate.outputs.kappa }}
+      verdict:
+        description: PASS or FAIL
+        value: ${{ jobs.gate.outputs.verdict }}
+
+jobs:
+  gate:
+    name: VERDICT Calibration Gate
+    runs-on: ubuntu-latest
+    outputs:
+      kappa: ${{ steps.read-report.outputs.kappa }}
+      verdict: ${{ steps.read-report.outputs.verdict }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install VERDICT
+        run: |
+          pip install -e . --quiet
+
+      - name: Run calibration
+        run: |
+          verdict calibrate \
+            --dataset ${{ inputs.dataset }} \
+            --judge ${{ inputs.judge }} \
+            --kappa-floor ${{ inputs.kappa_floor }} \
+            --output /tmp/verdict
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          VERDICT_DB_URL: sqlite:////tmp/verdict.db
+
+      - name: Read report
+        id: read-report
+        run: |
+          KAPPA=$(python -c "import json; d=json.load(open('/tmp/verdict/report.json')); print(d['calibration']['kappa'])")
+          VERDICT=$(python -c "import json; d=json.load(open('/tmp/verdict/report.json')); print(d['calibration']['verdict'])")
+          echo "kappa=$KAPPA" >> $GITHUB_OUTPUT
+          echo "verdict=$VERDICT" >> $GITHUB_OUTPUT
+          echo "## VERDICT Gate" >> $GITHUB_STEP_SUMMARY
+          echo "- κ = $KAPPA" >> $GITHUB_STEP_SUMMARY
+          echo "- Verdict: **$VERDICT**" >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verdict-gate-report
+          path: /tmp/verdict/
+
+      - name: Gate
+        run: verdict gate --report /tmp/verdict/report.json --kappa-floor ${{ inputs.kappa_floor }}

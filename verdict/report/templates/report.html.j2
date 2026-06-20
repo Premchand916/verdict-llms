@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VERDICT Report — {{ report.judge_id }}</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #1a1d27;
+      --border: #2d3040;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --pass: #22c55e;
+      --fail: #ef4444;
+      --warn: #f59e0b;
+      --accent: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; padding: 2rem; }
+    h1 { font-size: 2rem; font-weight: 700; color: var(--accent); }
+    h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; color: var(--text); }
+    .subtitle { color: var(--muted); margin-top: 0.25rem; margin-bottom: 2rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; }
+    .metric-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 0.5rem; }
+    .metric-value { font-size: 2rem; font-weight: 700; }
+    .metric-value.pass { color: var(--pass); }
+    .metric-value.fail { color: var(--fail); }
+    .metric-value.warn { color: var(--warn); }
+    .metric-sub { font-size: 0.85rem; color: var(--muted); margin-top: 0.25rem; }
+    .verdict-badge {
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      padding: 0.5rem 1.5rem; border-radius: 999px; font-weight: 700; font-size: 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .verdict-badge.PASS { background: rgba(34,197,94,0.15); color: var(--pass); border: 1px solid var(--pass); }
+    .verdict-badge.FAIL { background: rgba(239,68,68,0.15); color: var(--fail); border: 1px solid var(--fail); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th { text-align: left; padding: 0.75rem 1rem; background: var(--border); color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
+    td { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); }
+    tr:last-child td { border-bottom: none; }
+    .bias-flag { font-size: 0.85rem; padding: 0.75rem; border-radius: 8px; margin-bottom: 0.5rem; }
+    .bias-flag.detected { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; }
+    .bias-flag.ok { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); color: #86efac; }
+    .notes { list-style: none; }
+    .notes li { padding: 0.5rem 0; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
+    .notes li::before { content: "→ "; color: var(--accent); }
+    canvas { max-height: 300px; }
+    footer { margin-top: 3rem; color: var(--muted); font-size: 0.8rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>⚖ VERDICT</h1>
+  <p class="subtitle">Agent Evaluation & LLM-Judge Calibration Report · {{ report.generated_at }}</p>
+
+  <div class="verdict-badge {{ report.calibration.verdict if report.calibration else 'WARN' }}">
+    {% if report.calibration %}
+      {{ report.calibration.verdict }} — κ = {{ "%.3f"|format(report.calibration.kappa) }}
+      ({{ "%.3f"|format(report.calibration.ci_low) }}–{{ "%.3f"|format(report.calibration.ci_high) }}, 95% CI)
+    {% else %}
+      No calibration data
+    {% endif %}
+  </div>
+
+  <!-- Summary metrics -->
+  <div class="grid">
+    {% if report.calibration %}
+    <div class="card">
+      <div class="metric-label">Cohen's Kappa</div>
+      <div class="metric-value {{ 'pass' if report.calibration.kappa >= report.calibration.kappa_floor else 'fail' }}">
+        {{ "%.3f"|format(report.calibration.kappa) }}
+      </div>
+      <div class="metric-sub">Floor: {{ report.calibration.kappa_floor }} · n={{ report.calibration.n_examples }}</div>
+    </div>
+    <div class="card">
+      <div class="metric-label">Agreement Rate</div>
+      <div class="metric-value {{ 'pass' if report.calibration.agreement_rate >= 0.7 else 'warn' }}">
+        {{ "%.1f"|format(report.calibration.agreement_rate * 100) }}%
+      </div>
+      <div class="metric-sub">{{ report.calibration.n_agreed }} / {{ report.calibration.n_examples }} examples</div>
+    </div>
+    {% if report.calibration.alpha is not none %}
+    <div class="card">
+      <div class="metric-label">Krippendorff's α</div>
+      <div class="metric-value {{ 'pass' if report.calibration.alpha >= 0.6 else 'warn' }}">
+        {{ "%.3f"|format(report.calibration.alpha) }}
+      </div>
+      <div class="metric-sub">Nominal scale</div>
+    </div>
+    {% endif %}
+    <div class="card">
+      <div class="metric-label">CI Width</div>
+      <div class="metric-value {{ 'pass' if report.calibration.ci_width < 0.2 else 'warn' }}">
+        {{ "%.3f"|format(report.calibration.ci_width) }}
+      </div>
+      <div class="metric-sub">± {{ "%.3f"|format(report.calibration.ci_width / 2) }} at 95%</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Per-class stats -->
+  {% if report.calibration and report.calibration.per_class %}
+  <div class="card" style="margin-bottom:2rem;">
+    <h2>Per-Class Agreement</h2>
+    <table>
+      <thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead>
+      <tbody>
+        {% for cls, stats in report.calibration.per_class.items() %}
+        <tr>
+          <td>{{ cls }}</td>
+          <td>{{ "%.3f"|format(stats.precision) }}</td>
+          <td>{{ "%.3f"|format(stats.recall) }}</td>
+          <td>{{ "%.3f"|format(stats.f1) }}</td>
+          <td>{{ stats.support }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- Confusion matrix -->
+  {% if report.calibration and report.calibration.confusion_matrix %}
+  <div class="card" style="margin-bottom:2rem;">
+    <h2>Confusion Matrix (Human vs Judge)</h2>
+    <table>
+      <thead>
+        <tr><th>Human \ Judge</th>{% for c in report.calibration.classes %}<th>{{ c }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for i, row in enumerate(report.calibration.confusion_matrix) %}
+        <tr>
+          <td>{{ report.calibration.classes[i] }}</td>
+          {% for val in row %}<td>{{ val }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- Bias Lab -->
+  {% if report.bias_results %}
+  <div class="card" style="margin-bottom:2rem;">
+    <h2>Bias Lab</h2>
+    {% for b in report.bias_results %}
+    <div class="bias-flag {{ 'detected' if 'BIAS DETECTED' in b.flag or 'ANTI-' in b.flag else 'ok' }}">
+      <strong>{{ b.bias_type | upper }}</strong>: {{ b.flag }}
+      <span style="color:var(--muted); margin-left:1rem;">n={{ b.n_pairs }}, p={{ "%.3f"|format(b.p_value) }}, effect={{ "%.4f"|format(b.effect_size) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Eval results -->
+  {% if report.eval_summary %}
+  <div class="card" style="margin-bottom:2rem;">
+    <h2>Eval Results</h2>
+    <div class="grid" style="margin-bottom:0;">
+      {% for level, summary in report.eval_summary.items() %}
+      <div>
+        <div class="metric-label">{{ level | upper }}</div>
+        <div class="metric-value {{ 'pass' if summary.mean_score >= 0.7 else 'warn' }}">
+          {{ "%.1f"|format(summary.mean_score * 100) }}%
+        </div>
+        <div class="metric-sub">n={{ summary.n }} · pass rate {{ "%.1f"|format(summary.pass_rate * 100) }}%</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Notes -->
+  {% if report.calibration and report.calibration.notes %}
+  <div class="card" style="margin-bottom:2rem;">
+    <h2>Analyst Notes</h2>
+    <ul class="notes">
+      {% for note in report.calibration.notes %}
+      <li>{{ note }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <!-- Kappa chart -->
+  {% if report.history %}
+  <div class="card" style="margin-bottom:2rem;">
+    <h2>Kappa Over Time</h2>
+    <canvas id="kappaChart"></canvas>
+  </div>
+  <script>
+    new Chart(document.getElementById('kappaChart'), {
+      type: 'line',
+      data: {
+        labels: {{ report.history.labels | tojson }},
+        datasets: [{
+          label: "Cohen's κ",
+          data: {{ report.history.kappa_values | tojson }},
+          borderColor: '#6366f1',
+          backgroundColor: 'rgba(99,102,241,0.1)',
+          tension: 0.3,
+          fill: true,
+        }, {
+          label: 'Floor ({{ report.calibration.kappa_floor }})',
+          data: Array({{ report.history.labels|length }}).fill({{ report.calibration.kappa_floor }}),
+          borderColor: '#ef4444',
+          borderDash: [5, 5],
+          pointRadius: 0,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: '#e2e8f0' } } },
+        scales: {
+          x: { ticks: { color: '#94a3b8' }, grid: { color: '#2d3040' } },
+          y: { min: -0.1, max: 1.0, ticks: { color: '#94a3b8' }, grid: { color: '#2d3040' } }
+        }
+      }
+    });
+  </script>
+  {% endif %}
+
+  <footer>
+    Generated by <strong>VERDICT</strong> · Judge: {{ report.judge_id }} · Dataset: {{ report.dataset_id }}
+    <br>An uncalibrated judge is a vibe, not a metric.
+  </footer>
+</body>
+</html>

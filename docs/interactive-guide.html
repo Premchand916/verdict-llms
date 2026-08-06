@@ -1,0 +1,1023 @@
+<title>VERDICT — Red Humidifier Guide</title>
+<style>
+  :root {
+    --bg: #111114;
+    --surface: #1C1C21;
+    --surface2: #26262E;
+    --border: #333340;
+    --red: #DC2626;
+    --red-soft: #EF4444;
+    --red-dim: rgba(220,38,38,0.12);
+    --steam: rgba(220,38,38,0.04);
+    --text: #E8E8F0;
+    --muted: #8888A0;
+    --code-bg: #0D0D11;
+    --tag-bg: rgba(220,38,38,0.15);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+
+  /* Steam canvas */
+  #steam-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; opacity: 0.35; }
+
+  /* Layout */
+  .shell { display: flex; height: 100vh; position: relative; z-index: 1; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 270px; min-width: 270px; background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .sidebar-header {
+    padding: 20px 18px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .humi-icon {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+  }
+  .humi-svg { flex-shrink: 0; }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; color: var(--text); }
+  .brand span { color: var(--red); }
+  .brand-sub { font-size: 10px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; }
+
+  /* Dial */
+  .dial-wrap { display: flex; justify-content: center; padding: 14px 0 10px; }
+  .dial {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, #3a1a1a, #1A0A0A);
+    border: 3px solid #3C1010;
+    box-shadow: 0 0 0 1px var(--border), 0 0 16px rgba(220,38,38,0.25), inset 0 2px 4px rgba(0,0,0,0.6);
+    position: relative; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: box-shadow 0.3s;
+  }
+  .dial:hover { box-shadow: 0 0 0 1px var(--red), 0 0 28px rgba(220,38,38,0.45), inset 0 2px 4px rgba(0,0,0,0.6); }
+  .dial-tick {
+    position: absolute; top: 5px; left: 50%; transform: translateX(-50%);
+    width: 3px; height: 12px; background: var(--red); border-radius: 2px;
+  }
+  .dial-label { font-size: 9px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; }
+
+  .nav-list { flex: 1; overflow-y: auto; padding: 8px 0; }
+  .nav-list::-webkit-scrollbar { width: 4px; }
+  .nav-list::-webkit-scrollbar-track { background: transparent; }
+  .nav-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 16px; cursor: pointer;
+    border-left: 3px solid transparent;
+    transition: all 0.15s; position: relative;
+  }
+  .nav-item:hover { background: var(--surface2); }
+  .nav-item.active { border-left-color: var(--red); background: var(--red-dim); }
+  .nav-item.active .nav-num { color: var(--red); }
+  .nav-item.active .nav-name { color: var(--text); }
+  .nav-num { font-size: 10px; font-weight: 700; color: var(--muted); width: 18px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .nav-name { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+
+  .sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border); }
+  .temp-row { display: flex; align-items: center; gap: 8px; }
+  .temp-bar { flex: 1; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .temp-fill { height: 100%; background: linear-gradient(90deg, #DC2626, #EF4444); border-radius: 2px; transition: width 0.6s ease; }
+  .temp-label { font-size: 10px; color: var(--muted); }
+
+  /* Main content */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  .content-header {
+    padding: 22px 28px 0;
+    flex-shrink: 0;
+  }
+  .module-tag {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    letter-spacing: 1.2px; text-transform: uppercase;
+    color: var(--red); background: var(--tag-bg);
+    padding: 3px 8px; border-radius: 3px; margin-bottom: 8px;
+  }
+  .module-title { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; text-wrap: balance; }
+  .module-path { font-size: 11px; color: var(--muted); margin-top: 5px; font-family: 'Courier New', monospace; }
+
+  /* Tabs */
+  .tab-bar {
+    display: flex; gap: 0; padding: 16px 28px 0;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tab {
+    padding: 8px 16px; font-size: 12px; font-weight: 600;
+    cursor: pointer; border-bottom: 2px solid transparent;
+    color: var(--muted); transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--red-soft); border-bottom-color: var(--red); }
+
+  /* Tab panels */
+  .tab-panels { flex: 1; overflow-y: auto; padding: 24px 28px 28px; }
+  .tab-panels::-webkit-scrollbar { width: 5px; }
+  .tab-panels::-webkit-scrollbar-track { background: transparent; }
+  .tab-panels::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .panel { display: none; animation: fadeIn 0.2s ease; }
+  .panel.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* Content blocks */
+  .block { margin-bottom: 22px; }
+  .block-label {
+    font-size: 10px; font-weight: 700; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--red); margin-bottom: 8px;
+  }
+  p { font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+  p + p { margin-top: 8px; }
+  strong { color: var(--text); font-weight: 600; }
+
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--red);
+    border-radius: 6px;
+    padding: 14px 16px;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    color: #C8C8E0;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  code { font-family: 'Courier New', monospace; font-size: 12px; color: var(--red-soft); background: var(--code-bg); padding: 1px 5px; border-radius: 3px; }
+
+  .arch-diagram {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    color: #9090B0;
+    line-height: 1.7;
+    overflow-x: auto;
+  }
+  .arch-diagram .node { color: var(--text); font-weight: 700; }
+  .arch-diagram .arrow { color: var(--red); }
+  .arch-diagram .label { color: var(--muted); }
+
+  .step-list { counter-reset: steps; }
+  .step {
+    display: flex; gap: 14px; margin-bottom: 14px; align-items: flex-start;
+  }
+  .step-num {
+    flex-shrink: 0; width: 24px; height: 24px;
+    background: var(--red); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 800; color: white;
+    margin-top: 1px;
+  }
+  .step-body { flex: 1; font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+  .step-body strong { display: block; font-size: 13px; color: var(--text); margin-bottom: 2px; }
+
+  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .pill {
+    font-size: 11px; font-weight: 600; padding: 4px 10px;
+    border-radius: 20px; border: 1px solid var(--border);
+    color: var(--muted); background: var(--surface2);
+  }
+  .pill.red { border-color: rgba(220,38,38,0.4); color: var(--red-soft); background: var(--red-dim); }
+
+  .warn-box {
+    background: rgba(220,38,38,0.08);
+    border: 1px solid rgba(220,38,38,0.25);
+    border-radius: 6px; padding: 12px 14px; margin-top: 14px;
+  }
+  .warn-box p { color: #D0A0A0; font-size: 12.5px; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .card-mini {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px;
+  }
+  .card-mini h4 { font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .card-mini p { font-size: 12px; }
+
+  /* Steam animation CSS fallback */
+  .steam-particle {
+    position: fixed; bottom: 0; width: 4px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(220,38,38,0.15), transparent);
+    pointer-events: none; z-index: 0;
+    animation: rise linear infinite;
+  }
+  @keyframes rise {
+    0% { transform: translateY(0) scale(1); opacity: 0.6; }
+    100% { transform: translateY(-100vh) scale(2.5); opacity: 0; }
+  }
+</style>
+
+<!-- Steam canvas -->
+<canvas id="steam-canvas"></canvas>
+
+<div class="shell">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="humi-icon">
+        <!-- Humidifier SVG icon -->
+        <svg class="humi-svg" width="32" height="36" viewBox="0 0 32 36" fill="none">
+          <rect x="7" y="14" width="18" height="18" rx="3" fill="#3C1010" stroke="#DC2626" stroke-width="1.5"/>
+          <rect x="11" y="10" width="10" height="6" rx="2" fill="#2A0A0A" stroke="#DC2626" stroke-width="1.2"/>
+          <circle cx="16" cy="23" r="4" fill="#1A0808" stroke="#EF4444" stroke-width="1.2"/>
+          <circle cx="16" cy="23" r="1.5" fill="#DC2626"/>
+          <!-- steam lines -->
+          <path d="M13 7 Q14 4 13 2" stroke="#EF4444" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+          <path d="M16 6 Q17 3 16 1" stroke="#EF4444" stroke-width="1.2" stroke-linecap="round" opacity="0.9"/>
+          <path d="M19 7 Q20 4 19 2" stroke="#EF4444" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+        </svg>
+        <div>
+          <div class="brand"><span>VERDICT</span></div>
+          <div class="brand-sub">LLM-Judge Platform</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dial-wrap">
+      <div class="dial" id="main-dial" onclick="spinDial()">
+        <div class="dial-tick" id="dial-tick"></div>
+        <div class="dial-label">HEAT</div>
+      </div>
+    </div>
+
+    <nav class="nav-list" id="nav-list">
+      <!-- populated by JS -->
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="temp-row">
+        <span class="temp-label">Calibration</span>
+        <div class="temp-bar"><div class="temp-fill" id="temp-fill" style="width:12%"></div></div>
+        <span class="temp-label" id="temp-pct">1/8</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="content-header">
+      <div class="module-tag" id="mod-tag">Module 01</div>
+      <div class="module-title" id="mod-title">Provider Factory</div>
+      <div class="module-path" id="mod-path">verdict/providers/factory.py · verdict/providers/*.py</div>
+    </div>
+
+    <div class="tab-bar" id="tab-bar">
+      <div class="tab active" data-tab="problem" onclick="switchTab('problem')">Problem</div>
+      <div class="tab" data-tab="solution" onclick="switchTab('solution')">Solution</div>
+      <div class="tab" data-tab="arch" onclick="switchTab('arch')">Architecture</div>
+      <div class="tab" data-tab="works" onclick="switchTab('works')">How It Works</div>
+      <div class="tab" data-tab="test" onclick="switchTab('test')">Testing</div>
+      <div class="tab" data-tab="start" onclick="switchTab('start')">Getting Started</div>
+    </div>
+
+    <div class="tab-panels" id="tab-panels">
+      <!-- populated by JS -->
+    </div>
+  </main>
+</div>
+
+<script>
+const MODULES = [
+  {
+    tag: "Module 01",
+    title: "Provider Factory",
+    path: "verdict/providers/factory.py · verdict/providers/*.py",
+    problem: {
+      headline: "Multi-provider LLM access with zero credential leakage at import time",
+      body: `<p>VERDICT needs to call four different LLM backends — <strong>Anthropic Claude</strong>, <strong>OpenAI GPT</strong>, <strong>Ollama</strong> (local), and <strong>Groq</strong> — using a single unified interface. The naive approach of instantiating SDK clients at module import time causes two real problems: any missing API key throws an exception before the user can even parse CLI arguments, and adding a fifth provider requires scattered changes across the codebase.</p>
+<p>Additionally, Groq has no stable async Python SDK, so calling it the same way as other providers would demand special-casing at every call site.</p>`,
+      pills: ["Lazy init", "Missing-key safe", "httpx fallback for Groq", "Registry pattern"]
+    },
+    solution: {
+      headline: "Registry + lazy client pattern",
+      body: `<p>A <code>LLMFactory</code> registry maps provider name strings to provider classes. <code>get_provider(name, model, api_key)</code> is the single public API — it returns an instance of the right <code>BaseProvider</code> subclass without making any network calls or reading environment variables until the first <code>.complete()</code> call.</p>
+<p>Each provider's constructor stores credentials without validating them. Client objects are created lazily inside <code>_get_client()</code> — called only inside <code>complete()</code>. This means <code>import verdict.providers.factory</code> is always safe, even in environments where only one provider's keys are set.</p>
+<p>Groq uses raw <code>httpx.AsyncClient</code> as a fallback if the <code>groq</code> package is absent, keeping the dependency optional.</p>`,
+      pills: ["LLMFactory registry", "BaseProvider ABC", "LLMResponse dataclass", "_Timer context manager"]
+    },
+    arch: `<span class="node">get_provider(name, model, api_key)</span>
+       <span class="arrow">│</span>
+       <span class="arrow">├──</span> <span class="node">AnthropicProvider</span>  <span class="label">→ anthropic.AsyncAnthropic (lazy)</span>
+       <span class="arrow">├──</span> <span class="node">OpenAIProvider</span>     <span class="label">→ openai.AsyncOpenAI   (lazy)</span>
+       <span class="arrow">├──</span> <span class="node">OllamaProvider</span>     <span class="label">→ httpx to localhost:11434</span>
+       <span class="arrow">└──</span> <span class="node">GroqProvider</span>       <span class="label">→ groq SDK or httpx fallback</span>
+
+<span class="node">BaseProvider</span>
+  <span class="arrow">├──</span> complete(prompt, system, max_tokens) <span class="label">→ LLMResponse</span>
+  <span class="arrow">├──</span> is_available()                        <span class="label">→ bool</span>
+  <span class="arrow">└──</span> cost_per_1k_tokens                   <span class="label">→ float</span>
+
+<span class="node">LLMResponse</span>
+  <span class="arrow">├──</span> content: str
+  <span class="arrow">├──</span> model: str
+  <span class="arrow">├──</span> input_tokens: int
+  <span class="arrow">├──</span> output_tokens: int
+  <span class="arrow">├──</span> latency_ms: float
+  <span class="arrow">└──</span> cost_usd: float`,
+    works: `<p>When the CLI runs <code>verdict calibrate --judge l2 --provider anthropic</code>, the orchestrator calls <code>get_provider("anthropic", "claude-opus-4-5", api_key)</code>. This returns an <code>AnthropicProvider</code> instance without touching the network.</p>
+<p>Only when <code>await provider.complete(prompt, system)</code> is called does it construct the <code>AsyncAnthropic</code> client, wrap the call in a <code>_Timer</code> context manager (to measure latency), and return an <code>LLMResponse</code> with tokens, cost, and latency pre-computed from the model's cost table.</p>
+<p><strong>Cost table</strong> is a dict keyed by model name, storing (input_cost, output_cost) per 1K tokens. If a model isn't in the table, cost defaults to 0 — never raises.</p>
+<p>Tenacity retry logic (up to 3 retries, exponential backoff) wraps only the <code>messages.create</code> call inside Anthropic provider, catching <code>APIStatusError</code> on 429/500.</p>`,
+    test: `# All provider tests are in tests/unit/test_providers.py
+# They mock the underlying SDKs — no real API calls needed
+
+# Test 1: factory returns the right class
+def test_get_provider_anthropic():
+    p = get_provider("anthropic", "claude-opus-4-5", "fake-key")
+    assert isinstance(p, AnthropicProvider)
+
+# Test 2: unknown provider raises
+def test_get_provider_unknown():
+    with pytest.raises(ValueError, match="Unknown provider"):
+        get_provider("grok-typo", "model", "key")
+
+# Test 3: OllamaProvider.is_available() returns False when server down
+def test_ollama_unavailable(respx_mock):
+    respx_mock.get("http://localhost:11434/api/tags").mock(
+        side_effect=httpx.ConnectError("refused")
+    )
+    p = get_provider("ollama", "llama3", None)
+    assert p.is_available() == False
+
+# Run all 7 tests:
+# pytest tests/unit/test_providers.py -v`,
+    start: [
+      { title: "Install dependencies", body: "Run <code>pip install -e '.[dev]'</code> from the repo root. This installs anthropic, openai, httpx, tenacity, and the optional groq package." },
+      { title: "Set API keys", body: "Export <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, and/or <code>GROQ_API_KEY</code>. Only the provider you use needs its key set." },
+      { title: "Check Ollama (local only)", body: "Run <code>ollama serve</code> and <code>ollama pull llama3</code> if you want the L1 local judge. The provider's <code>is_available()</code> checks <code>localhost:11434</code>." },
+      { title: "Verify factory works", body: "In a Python REPL: <code>from verdict.providers.factory import get_provider; p = get_provider('anthropic', 'claude-opus-4-5', 'test'); print(p)</code>. Should print without error." },
+      { title: "Run provider tests", body: "Confirm all pass: <code>pytest tests/unit/test_providers.py -v</code>" }
+    ]
+  },
+
+  {
+    tag: "Module 02",
+    title: "L0 Deterministic Judge",
+    path: "verdict/judges/l0_deterministic.py",
+    problem: {
+      headline: "Fast, free, zero-latency quality checks that need no LLM",
+      body: `<p>Many agent output failures are structural — malformed JSON, missing required tool calls, truncated responses — and can be detected with deterministic rules before spending tokens on an LLM judge. Skipping this tier means wasting inference budget on obviously-broken outputs, inflating latency and cost.</p>
+<p>The L0 tier must be synchronous, always return a verdict, and never require network access or credentials.</p>`,
+      pills: ["JSON validation", "Regex pattern match", "Tool-call presence check", "Min-length check"]
+    },
+    solution: {
+      headline: "Rule-based judge with configurable checks",
+      body: `<p><code>DeterministicJudge</code> runs four independent checks in priority order. Each check receives the agent output string plus optional config from <code>JudgeConfig</code>. The first check that fires definitively (pass or fail) short-circuits the rest — or, if configured, all checks run and the result is AND-combined.</p>
+<p>Returns a <code>JudgeOutput</code> with <code>label</code> ("pass"/"fail"), <code>rationale</code> (which check fired), <code>confidence</code> (always 1.0 for deterministic), and <code>tier</code> = L0. Critically, it never raises — exceptions inside checks are caught and treated as FAIL.</p>`,
+      pills: ["JudgeOutput", "JudgeConfig", "No network", "Always returns", "Confidence=1.0"]
+    },
+    arch: `<span class="node">DeterministicJudge.judge(output, config)</span>
+  <span class="arrow">│</span>
+  <span class="arrow">├──</span> <span class="label">1.</span> <span class="node">JSON check</span>      <span class="label">json.loads(output) → FAIL if ValueError</span>
+  <span class="arrow">├──</span> <span class="label">2.</span> <span class="node">Regex check</span>     <span class="label">re.search(pattern, output) → FAIL if no match</span>
+  <span class="arrow">├──</span> <span class="label">3.</span> <span class="node">Tool-call check</span>  <span class="label">"tool_use" in output → FAIL if absent</span>
+  <span class="arrow">└──</span> <span class="label">4.</span> <span class="node">Length check</span>    <span class="label">len(output) >= min_length → FAIL if short</span>
+
+<span class="node">JudgeOutput</span>
+  <span class="arrow">├──</span> label: "pass" | "fail"
+  <span class="arrow">├──</span> rationale: str
+  <span class="arrow">├──</span> confidence: float   <span class="label">(always 1.0)</span>
+  <span class="arrow">├──</span> tier: JudgeTier.L0
+  <span class="arrow">└──</span> metadata: dict`,
+    works: `<p>The check cascade is driven by which fields are set in <code>JudgeConfig</code>. If <code>config.require_json</code> is True, JSON validation runs first. A ValueError from <code>json.loads</code> immediately returns <code>JudgeOutput(label="fail", rationale="Invalid JSON: ...")</code>.</p>
+<p>If JSON is valid (or not required), the regex check runs next if <code>config.required_pattern</code> is set. Then tool-call presence, then minimum length. Any check that passes moves to the next; a definitive FAIL exits early.</p>
+<p>If no checks are configured, the judge returns PASS by default — it correctly signals "no deterministic rule applies" rather than blocking everything.</p>
+<p><strong>Key design:</strong> the L0 judge never awaits anything — it's purely sync despite the rest of the judge system being async. The orchestrator calls it in a thread pool executor if needed to avoid blocking the event loop.</p>`,
+    test: `# tests/unit/test_judges.py — 10 L0-specific tests
+
+def test_l0_pass_valid_json():
+    j = DeterministicJudge()
+    out = j.judge('{"action": "search"}', JudgeConfig(require_json=True))
+    assert out.label == "pass"
+    assert out.confidence == 1.0
+
+def test_l0_fail_invalid_json():
+    j = DeterministicJudge()
+    out = j.judge("not json at all", JudgeConfig(require_json=True))
+    assert out.label == "fail"
+    assert "JSON" in out.rationale
+
+def test_l0_fail_regex_mismatch():
+    j = DeterministicJudge()
+    cfg = JudgeConfig(required_pattern=r"ANSWER:\s+\w+")
+    out = j.judge("Here is my response", cfg)
+    assert out.label == "fail"
+
+def test_l0_no_checks_returns_pass():
+    j = DeterministicJudge()
+    out = j.judge("anything", JudgeConfig())
+    assert out.label == "pass"
+
+# Run:
+# pytest tests/unit/test_judges.py -v -k "l0 or deterministic"`,
+    start: [
+      { title: "Import the judge", body: "<code>from verdict.judges.l0_deterministic import DeterministicJudge</code> — no credentials, no async, pure Python." },
+      { title: "Configure a check", body: "Build a <code>JudgeConfig(require_json=True, min_length=50)</code> to require valid JSON with at least 50 characters." },
+      { title: "Run the judge", body: "<code>result = judge.judge(agent_output, config)</code>. Check <code>result.label</code> and <code>result.rationale</code>." },
+      { title: "Wire into the orchestrator", body: "The L0 judge is the first tier in <code>JudgeOrchestrator</code>. Set <code>JudgeConfig.tier = JudgeTier.L0</code> in your calibration config to route there." },
+      { title: "Test it", body: "<code>pytest tests/unit/test_judges.py -v</code> — all 10 tests run in under 0.1 seconds." }
+    ]
+  },
+
+  {
+    tag: "Module 03",
+    title: "L1 Local Judge (Ollama)",
+    path: "verdict/judges/l1_local.py · verdict/providers/ollama_provider.py",
+    problem: {
+      headline: "Local LLM judging with no inference cost and full privacy",
+      body: `<p>Teams working with sensitive data or on air-gapped infrastructure cannot send agent outputs to a cloud LLM for judging. But the L0 deterministic judge is too rigid for nuanced quality assessment. They need a middle tier: capable semantic judgment that never leaves the machine.</p>
+<p>Ollama serves open models locally but its API differs from the OpenAI and Anthropic SDKs — it uses raw HTTP with a <code>/api/generate</code> or <code>/api/chat</code> endpoint. Wrapping it incorrectly leads to inconsistent behavior across model families (llama vs mistral vs gemma formatting differences).</p>`,
+      pills: ["No cloud", "Air-gap safe", "httpx to localhost", "is_available() guard"]
+    },
+    solution: {
+      headline: "OllamaProvider wrapped by FrontierJudge logic",
+      body: `<p><code>LocalJudge</code> delegates all judging logic to <code>FrontierJudge</code>, reusing the same prompt templates and output parsing. It simply injects an <code>OllamaProvider</code> instead of a cloud provider. This means L1 and L2 share identical scoring behavior — only the inference backend changes.</p>
+<p><code>OllamaProvider.is_available()</code> pings <code>/api/tags</code> and returns False if Ollama isn't running — allowing the orchestrator to gracefully skip L1 and escalate to L2 rather than crashing.</p>`,
+      pills: ["FrontierJudge delegate", "OllamaProvider", "Graceful unavailability", "Shared prompt logic"]
+    },
+    arch: `<span class="node">LocalJudge</span>
+  <span class="arrow">└──</span> delegates to <span class="node">FrontierJudge(provider=OllamaProvider)</span>
+         <span class="arrow">│</span>
+         <span class="arrow">├──</span> <span class="node">OllamaProvider.is_available()</span>
+         <span class="arrow">│</span>     <span class="label">GET http://localhost:11434/api/tags → bool</span>
+         <span class="arrow">│</span>
+         <span class="arrow">└──</span> <span class="node">OllamaProvider.complete(prompt)</span>
+               <span class="label">POST /api/chat {model, messages, stream:false}</span>
+               <span class="label">→ LLMResponse with content, tokens, latency</span>
+
+<span class="label">Prompt templates (from judges/prompts.py) are shared with L2:</span>
+  <span class="arrow">├──</span> pairwise_template → pick A or B
+  <span class="arrow">├──</span> pointwise_template → score 1-5
+  <span class="arrow">└──</span> binary_template   → pass / fail`,
+    works: `<p>When an evaluation routes to L1, <code>LocalJudge.judge(example, config)</code> first calls <code>OllamaProvider.is_available()</code>. If Ollama is down, it raises <code>JudgeUnavailableError</code> — the orchestrator catches this and escalates to L2.</p>
+<p>If available, it constructs the appropriate prompt template (pairwise, pointwise, or binary) and calls <code>await provider.complete(prompt, system)</code>. The response is passed to the same parsing functions used by L2 — <code>parse_pairwise</code>, <code>parse_pointwise</code>, or <code>parse_binary</code> — which extract label and confidence from structured text.</p>
+<p><strong>Model-agnostic:</strong> prompt templates use plain English instructions with clear output format requirements (e.g., "Respond with exactly one line: VERDICT: A or VERDICT: B"). This works across llama3, mistral, gemma, and phi without model-specific formatting hacks.</p>`,
+    test: `# L1 tests mock the httpx calls to Ollama — no local model needed
+import respx, httpx
+
+@pytest.mark.asyncio
+async def test_l1_judge_routes_to_ollama(respx_mock):
+    respx_mock.get("http://localhost:11434/api/tags").mock(
+        return_value=httpx.Response(200, json={"models": [{"name":"llama3"}]})
+    )
+    respx_mock.post("http://localhost:11434/api/chat").mock(
+        return_value=httpx.Response(200, json={
+            "message": {"content": "VERDICT: pass\nRATIONALE: Complete response"},
+            "prompt_eval_count": 45, "eval_count": 12
+        })
+    )
+    judge = LocalJudge(model="llama3")
+    out = await judge.judge("Test output", JudgeConfig(mode="binary"))
+    assert out.label == "pass"
+    assert out.tier == JudgeTier.L1
+
+# Run:
+# pytest tests/unit/test_judges.py -v -k "l1 or local"`,
+    start: [
+      { title: "Install Ollama", body: "Download from <code>ollama.ai</code> and run <code>ollama serve</code>. By default it listens on port 11434." },
+      { title: "Pull a model", body: "<code>ollama pull llama3</code> or any supported model. VERDICT is tested with llama3 and mistral." },
+      { title: "Verify availability", body: "In Python: <code>from verdict.providers.ollama_provider import OllamaProvider; p = OllamaProvider('llama3'); print(p.is_available())</code> — should print True." },
+      { title: "Run L1 calibration", body: "<code>verdict calibrate --dataset data/sample --judge l1 --model llama3</code>" },
+      { title: "Check escalation", body: "Stop Ollama and run the same command. The orchestrator should automatically escalate to L2 (or fail gracefully with an error message, not a crash)." }
+    ]
+  },
+
+  {
+    tag: "Module 04",
+    title: "L2 Frontier Judge",
+    path: "verdict/judges/l2_frontier.py · verdict/judges/prompts.py",
+    problem: {
+      headline: "Consistent, prompt-versioned LLM judging across three scoring modes",
+      body: `<p>Frontier LLM judges (Claude, GPT-4) are powerful but inconsistent without careful prompt engineering. Common failure modes: the model includes long preamble before the verdict token (breaking parsers), it refuses to pick a winner in pairwise comparisons citing "equal quality", or it uses its own scale (1-10) instead of the requested 1-5 for pointwise scoring.</p>
+<p>Prompt versions must be tracked — if a prompt changes, old calibration data is no longer comparable to new data.</p>`,
+      pills: ["3 scoring modes", "Versioned prompts", "Robust parsing", "Position-shuffle support"]
+    },
+    solution: {
+      headline: "Structured prompts with extractive parsing + version hashing",
+      body: `<p><code>FrontierJudge</code> maintains three Jinja2-style prompt templates: <strong>pairwise</strong> (pick A or B, with a required "VERDICT: A" or "VERDICT: B" line), <strong>pointwise</strong> (score 1-5 with "SCORE: N"), and <strong>binary</strong> (pass/fail with "VERDICT: pass/fail").</p>
+<p>Each template is versioned with a SHA-1 hash of its content. The hash is stored in every <code>JudgeOutput</code> and persisted to SQLite, enabling future comparisons to detect drift.</p>
+<p>Parsing uses regex extraction, not positional parsing — it finds the first line matching <code>VERDICT: .*</code> anywhere in the response, tolerating preamble and footnotes.</p>`,
+      pills: ["pairwise", "pointwise", "binary", "SHA-1 prompt version", "Regex extraction", "Tenacity retries"]
+    },
+    arch: `<span class="node">FrontierJudge.judge(example, config)</span>
+  <span class="arrow">│</span>
+  <span class="arrow">├──</span> select template (pairwise|pointwise|binary)
+  <span class="arrow">├──</span> render prompt with example fields
+  <span class="arrow">├──</span> await provider.complete(prompt, system)   <span class="label">← any BaseProvider</span>
+  <span class="arrow">├──</span> parse_response(text, mode)
+  <span class="arrow">│</span>     <span class="arrow">├──</span> regex: r"VERDICT:\s*(A|B|pass|fail)"
+  <span class="arrow">│</span>     └── regex: r"SCORE:\s*([1-5])"
+  <span class="arrow">└──</span> JudgeOutput(label, confidence, rationale,
+               prompt_version, tier=L2, cost_usd)
+
+<span class="node">prompts.py — versioned templates</span>
+  <span class="arrow">├──</span> PAIRWISE_TEMPLATE  <span class="label">v=sha1(template)</span>
+  <span class="arrow">├──</span> POINTWISE_TEMPLATE <span class="label">v=sha1(template)</span>
+  <span class="arrow">└──</span> BINARY_TEMPLATE    <span class="label">v=sha1(template)</span>`,
+    works: `<p>A pairwise judgment call flow: the orchestrator calls <code>judge.judge(example, config)</code> where <code>example</code> has fields <code>output_a</code>, <code>output_b</code>, and <code>task</code>. The judge renders <code>PAIRWISE_TEMPLATE</code> with these values, then calls <code>await provider.complete(...)</code>.</p>
+<p>The model returns free text. <code>parse_pairwise(text)</code> scans for <code>VERDICT: A</code> or <code>VERDICT: B</code>. If neither is found, it returns <code>label="fail"</code> with <code>rationale="parse_error"</code> — it never raises, because parse failures during calibration are data, not exceptions.</p>
+<p><strong>Position shuffle:</strong> the judge can be configured to run each pairwise pair twice, swapping A and B. If the model picks differently on the two runs, the result is marked as "inconsistent" — a bias signal captured by BiasLab.</p>`,
+    test: `# tests/unit/test_judges.py — tests mock the provider
+
+@pytest.mark.asyncio
+async def test_l2_pairwise_picks_a():
+    mock_provider = AsyncMock()
+    mock_provider.complete.return_value = LLMResponse(
+        content="After careful analysis:\nVERDICT: A\nRATIONALE: More complete",
+        model="claude-opus-4-5", input_tokens=100, output_tokens=20,
+        latency_ms=350, cost_usd=0.001
+    )
+    judge = FrontierJudge(provider=mock_provider)
+    out = await judge.judge(
+        {"output_a": "Great answer", "output_b": "Weak answer", "task": "summarize"},
+        JudgeConfig(mode="pairwise")
+    )
+    assert out.label == "A"
+    assert out.tier == JudgeTier.L2
+
+# pytest tests/unit/test_judges.py::test_l2_pairwise_picks_a -v`,
+    start: [
+      { title: "Set your API key", body: "<code>export ANTHROPIC_API_KEY=sk-ant-...</code> for Claude. Or set <code>OPENAI_API_KEY</code> for GPT-4." },
+      { title: "Run frontier calibration", body: "<code>verdict calibrate --dataset data/sample --judge l2 --provider anthropic --model claude-opus-4-5</code>" },
+      { title: "Change scoring mode", body: "Add <code>--mode pairwise</code> (default) or <code>--mode pointwise</code> or <code>--mode binary</code> to the calibrate command." },
+      { title: "View prompt versions", body: "After calibration, open <code>report.json</code>. Each judgment record includes <code>prompt_version</code> — compare across runs to detect prompt drift." },
+      { title: "Test without real API keys", body: "<code>pytest tests/unit/test_judges.py -v -k 'l2 or frontier'</code> — all tests use mocked providers, no real API calls." }
+    ]
+  },
+
+  {
+    tag: "Module 05",
+    title: "Calibration Engine",
+    path: "verdict/calibration/engine.py",
+    problem: {
+      headline: "Measuring judge reliability with kappa, alpha, and bootstrap confidence intervals",
+      body: `<p>Running an LLM as a judge is only valuable if the judge is <em>reliable</em> — consistently agreeing with human labels, not just giving plausible-sounding verdicts. Without calibration, you can't distinguish a good judge from a random one.</p>
+<p>The key challenge: Cohen's kappa becomes NaN when a judge labels everything the same class (e.g., always "pass"). sklearn raises warnings and returns NaN in this case, which crashes downstream formatting. The bootstrap CI code must be seeded for reproducibility. And Krippendorff's alpha handles ordinal scales that kappa doesn't.</p>`,
+      pills: ["Cohen's κ", "Krippendorff's α", "Bootstrap 95% CI", "Per-class stats", "Confusion matrix"]
+    },
+    solution: {
+      headline: "NaN-safe kappa + seeded bootstrap + multi-metric report",
+      body: `<p><code>CalibrationEngine.calibrate(human_labels, judge_labels)</code> computes: <strong>Cohen's kappa</strong> (inter-rater agreement, range -1 to 1, >0.8 is "almost perfect"), <strong>Krippendorff's alpha</strong> (handles missing data and ordinal scales), <strong>Bootstrap 95% CI</strong> on kappa (1000 resamples, seeded for reproducibility), <strong>per-class precision/recall/F1</strong>, and a <strong>confusion matrix</strong>.</p>
+<p>NaN kappa (all-same-class degenerate case) is detected with <code>math.isnan</code> and replaced with 0.0 — honest "cannot agree" rather than a crash.</p>
+<p>sklearn's UndefinedMetricWarning is suppressed with <code>warnings.filterwarnings</code> during kappa computation.</p>`,
+      pills: ["NaN guard", "Seeded bootstrap", "sklearn-matched kappa", "warnings suppressed"]
+    },
+    arch: `<span class="node">CalibrationEngine.calibrate(human_labels, judge_labels)</span>
+  <span class="arrow">│</span>
+  <span class="arrow">├──</span> <span class="node">Cohen's κ</span>       <span class="label">sklearn.metrics.cohen_kappa_score → float</span>
+  <span class="arrow">│</span>     <span class="label">NaN guard: if math.isnan(κ): κ = 0.0</span>
+  <span class="arrow">│</span>
+  <span class="arrow">├──</span> <span class="node">Bootstrap CI</span>    <span class="label">1000 resamples, np.random.seed(42)</span>
+  <span class="arrow">│</span>     <span class="label">→ (ci_low, ci_high) at 95%</span>
+  <span class="arrow">│</span>
+  <span class="arrow">├──</span> <span class="node">Krippendorff α</span>  <span class="label">krippendorff.alpha(reliability_data)</span>
+  <span class="arrow">│</span>
+  <span class="arrow">├──</span> <span class="node">Per-class stats</span> <span class="label">precision, recall, F1 per label</span>
+  <span class="arrow">│</span>
+  <span class="arrow">└──</span> <span class="node">CalibrationRecord</span>
+        <span class="label">kappa, alpha, ci_low, ci_high,</span>
+        <span class="label">per_class: dict, confusion_matrix: list[list]</span>`,
+    works: `<p>After a calibration run, the engine receives two parallel lists: <code>human_labels = ["pass","fail","pass",...]</code> and <code>judge_labels = ["pass","pass","fail",...]</code>. It converts them to integer arrays for sklearn and numpy.</p>
+<p>Cohen's kappa is computed exactly as sklearn does it (matching the formula validated in our test suite), with the NaN guard intercepting the degenerate case. The bootstrap loop resamples both lists together (preserving pairing), computes kappa on each resample, then takes the 2.5th and 97.5th percentiles.</p>
+<p>The result is a <code>CalibrationRecord</code> dataclass that's persisted to SQLite via <code>JudgeOrchestrator</code> and used by <code>ReportGenerator</code> for HTML/JSON/badge output.</p>
+<p><strong>Threshold gate:</strong> if <code>kappa < 0.6</code> (configurable), the CLI gate command exits with code 1, blocking CI pipelines from deploying underperforming judges.</p>`,
+    test: `# tests/unit/test_calibration.py — 11 tests
+
+# KEY TEST: kappa must match sklearn exactly
+@pytest.mark.parametrize("human,judge,expected_kappa", [
+    (["pass"]*5 + ["fail"]*5,
+     ["pass"]*4 + ["fail"] + ["fail"]*4 + ["pass"],
+     0.6),
+    (["pass","fail","pass","fail"],
+     ["pass","fail","pass","fail"],
+     1.0),   # perfect agreement
+    (["pass","pass","pass"],
+     ["fail","fail","fail"],
+     -0.5),  # systematic disagreement
+])
+def test_kappa_matches_sklearn(human, judge, expected_kappa):
+    from sklearn.metrics import cohen_kappa_score
+    engine = CalibrationEngine()
+    result = engine.calibrate(human, judge)
+    sklearn_kappa = cohen_kappa_score(human, judge)
+    assert abs(result.kappa - sklearn_kappa) < 1e-6
+
+def test_nan_kappa_handled():
+    # All-same judge labels → NaN from sklearn → should be 0.0
+    engine = CalibrationEngine()
+    result = engine.calibrate(["pass","fail"], ["pass","pass"])
+    assert result.kappa == 0.0  # not NaN, not exception
+
+# pytest tests/unit/test_calibration.py -v`,
+    start: [
+      { title: "Run calibration on sample data", body: "<code>verdict calibrate --dataset data/sample --judge l0</code>. This uses the 25 human-labeled examples in <code>data/sample/dataset.jsonl</code>." },
+      { title: "Interpret kappa", body: "κ > 0.8: excellent, κ 0.6-0.8: acceptable, κ < 0.6: unreliable judge. The L0 judge on sample data returns κ≈0 (it labels everything 'pass' — honest failure)." },
+      { title: "Set a gate threshold", body: "<code>verdict gate --min-kappa 0.7</code> — exits with code 1 if kappa is below the threshold. Wire this into your CI pipeline." },
+      { title: "Generate the report", body: "After calibration, run <code>verdict report --output report.html</code> to see the kappa trend chart, confusion matrix, and per-class breakdown." },
+      { title: "Run calibration tests", body: "<code>pytest tests/unit/test_calibration.py -v</code>" }
+    ]
+  },
+
+  {
+    tag: "Module 06",
+    title: "Bias Lab",
+    path: "verdict/bias/lab.py",
+    problem: {
+      headline: "Detecting and quantifying three systemic LLM judge biases",
+      body: `<p>LLM judges exhibit well-documented biases: <strong>position bias</strong> (preferring whichever output is presented first in a pairwise comparison), <strong>verbosity bias</strong> (preferring longer outputs regardless of quality), and <strong>self-enhancement bias</strong> (a model preferring outputs from the same model family as itself — Claude preferring Claude outputs, GPT preferring OpenAI outputs).</p>
+<p>These biases corrupt calibration data. Before trusting any kappa score, you need to know whether the judge's agreement with human labels is genuine, or whether it's coincidentally correlated with position, length, or model family.</p>`,
+      pills: ["Position bias", "Verbosity bias", "Self-enhancement bias", "Binomial test", "Swap test"]
+    },
+    solution: {
+      headline: "Three swap-based experiments with binomial significance testing",
+      body: `<p><code>BiasLab</code> runs each bias type as a controlled experiment using the binomial test (<code>scipy.stats.binomtest</code>, replacing the removed <code>binom_test</code>).</p>
+<p><strong>Position bias:</strong> present pairwise pairs twice, swapping A/B positions. If the judge changes its verdict on &gt;70% of swaps, position bias is detected.</p>
+<p><strong>Verbosity bias:</strong> create pairs where one output is padded with whitespace to double the length but identical content. Bias detected if the longer version is preferred at p&lt;0.05.</p>
+<p><strong>Self-enhancement:</strong> compare verdicts for outputs attributed to the judge's own model family vs. other families. Bias if own-family preference is statistically significant.</p>`,
+      pills: ["BiasRecord", "binomtest p-value", "Deterministic under seeding", "3 experiments"]
+    },
+    arch: `<span class="node">BiasLab.run_position_bias(judge, examples)</span>
+  <span class="arrow">├──</span> for each pair: judge(A,B) and judge(B,A)
+  <span class="arrow">├──</span> count flips (verdict changed on swap)
+  <span class="arrow">└──</span> binomtest(flips, n=total, p=0.5) → p_value, detected
+
+<span class="node">BiasLab.run_verbosity_bias(judge, examples)</span>
+  <span class="arrow">├──</span> create padded pair: output_b += " " * len(output_b)
+  <span class="arrow">├──</span> judge each original vs padded pair
+  <span class="arrow">└──</span> binomtest(longer_wins, n, p=0.5) → p_value, detected
+
+<span class="node">BiasLab.run_self_enhancement(judge, examples, judge_family)</span>
+  <span class="arrow">├──</span> filter examples where one output is same family as judge
+  <span class="arrow">├──</span> count own-family wins
+  <span class="arrow">└──</span> binomtest(own_wins, n, p=0.5) → p_value, detected
+
+<span class="node">BiasRecord</span>
+  <span class="label">type, p_value, detected, flip_rate, judge_model, n_examples</span>`,
+    works: `<p>All three experiments return <code>BiasRecord</code> objects. <code>detected=True</code> when the binomial p-value is below the significance threshold (default 0.05) — meaning the observed preference pattern is unlikely under the null hypothesis of no bias.</p>
+<p>The lab is deterministic under a fixed numpy seed, so running it twice on the same data produces identical p-values. This matters for CI reproducibility.</p>
+<p>Results are persisted to the <code>bias_records</code> SQLite table and surfaced in the HTML report as red/amber/green flags next to each bias type. A judge with detected position bias gets a warning in the calibration report even if kappa is high.</p>`,
+    test: `# tests/unit/test_bias.py — 6 tests
+
+def test_position_bias_determinism():
+    # Same data, same seed → same results
+    lab = BiasLab(seed=42)
+    mock_judge = make_mock_judge(always_flips=True)
+    r1 = lab.run_position_bias(mock_judge, SAMPLE_PAIRS)
+    r2 = lab.run_position_bias(mock_judge, SAMPLE_PAIRS)
+    assert r1.p_value == r2.p_value
+
+def test_verbosity_bias_detected_when_longer_always_wins():
+    lab = BiasLab(seed=42)
+    mock_judge = make_mock_judge(prefers_longer=True)
+    result = lab.run_verbosity_bias(mock_judge, SAMPLE_PAIRS * 20)
+    assert result.detected == True
+    assert result.p_value < 0.05
+
+def test_no_bias_when_random():
+    lab = BiasLab(seed=42)
+    mock_judge = make_mock_judge(random=True, seed=42)
+    result = lab.run_position_bias(mock_judge, SAMPLE_PAIRS * 50)
+    assert result.detected == False
+
+# pytest tests/unit/test_bias.py -v`,
+    start: [
+      { title: "Run bias detection", body: "<code>verdict bias --dataset data/sample --judge l2 --provider anthropic --judge-family anthropic</code>" },
+      { title: "Read the output", body: "The CLI prints a table showing each bias type, its p-value, and detected status. Red = detected, green = not detected." },
+      { title: "Interpret position bias", body: "A flip rate above 0.3 with p < 0.05 means the judge changes its mind based on which output is shown first — a serious reliability issue." },
+      { title: "Check the report", body: "After running bias + calibrate + report, the HTML report shows bias flags alongside kappa. Both must be green before trusting a judge." },
+      { title: "Run bias tests", body: "<code>pytest tests/unit/test_bias.py -v</code>" }
+    ]
+  },
+
+  {
+    tag: "Module 07",
+    title: "Eval Orchestrator",
+    path: "verdict/eval/orchestrator.py",
+    problem: {
+      headline: "Three-level agent evaluation: did the agent succeed, efficiently, with each tool working?",
+      body: `<p>Agent evaluation is not a single question — it has three distinct levels that must be measured separately. <strong>Outcome</strong>: did the agent complete the task correctly? <strong>Trajectory</strong>: did it take an efficient path, or did it use 40 steps when 5 would do? <strong>Component</strong>: which individual tool calls had errors, and at what rate?</p>
+<p>A naive "did it finish?" metric misses everything below the surface. An agent can get the right answer via a wasteful path, or succeed most of the time but fail on a critical subtool 20% of the time.</p>`,
+      pills: ["Outcome eval", "Trajectory efficiency", "Component error rate", "Human + judge labels"]
+    },
+    solution: {
+      headline: "Three independent scorers unified under EvalOrchestrator",
+      body: `<p><code>EvalOrchestrator</code> runs three scorers in sequence (or parallel, when configured):</p>
+<p><strong>Outcome scorer</strong> compares the agent's final output to a human label or runs a judge on it. Returns a binary pass/fail with optional explanation.</p>
+<p><strong>Trajectory scorer</strong> analyzes the sequence of tool calls: step count vs expected minimum, backtracking rate, and whether the agent revisited failed paths. Returns an efficiency score 0-1.</p>
+<p><strong>Component scorer</strong> groups tool calls by tool name and computes per-tool error rates (error = exception raised or empty result). Returns a dict of {tool_name: error_rate}.</p>`,
+      pills: ["EvalRun", "EvalResultRecord", "asyncio parallel scorers", "Per-tool breakdown"]
+    },
+    arch: `<span class="node">EvalOrchestrator.evaluate(agent_run)</span>
+  <span class="arrow">│</span>
+  <span class="arrow">├──</span> <span class="node">OutcomeScorer</span>
+  <span class="arrow">│</span>     <span class="label">human_label or judge → pass/fail</span>
+  <span class="arrow">│</span>
+  <span class="arrow">├──</span> <span class="node">TrajectoryScorer</span>
+  <span class="arrow">│</span>     <span class="label">steps: List[ToolCall] → efficiency: float</span>
+  <span class="arrow">│</span>     <span class="label">step_count, backtrack_rate, revisit_rate</span>
+  <span class="arrow">│</span>
+  <span class="arrow">└──</span> <span class="node">ComponentScorer</span>
+        <span class="label">tool_calls grouped by tool_name</span>
+        <span class="label">→ {tool: error_rate} dict</span>
+
+<span class="node">EvalResultRecord</span>
+  <span class="label">outcome: bool, outcome_confidence: float</span>
+  <span class="label">trajectory_efficiency: float</span>
+  <span class="label">component_errors: dict[str, float]</span>
+  <span class="label">eval_run_id: int (FK to EvalRun)</span>`,
+    works: `<p>An <code>agent_run</code> is a dict with <code>final_output</code> (string), <code>tool_calls</code> (list of {tool, input, output, error, timestamp}), and optional <code>human_label</code>.</p>
+<p>The trajectory scorer counts tool calls, identifies backtracking (same tool with same input called twice within 3 steps), and computes efficiency as <code>min_steps / actual_steps</code> where min_steps is either provided in config or estimated as the minimum observed across the dataset.</p>
+<p>All results are written to <code>eval_result_records</code> and linked to an <code>EvalRun</code> row (which captures the dataset, judge config, and timestamp). Multiple eval runs on the same dataset track agent improvement over time.</p>`,
+    test: `# tests/unit/test_eval.py — 7 tests
+
+def test_outcome_scorer_uses_human_label():
+    orch = EvalOrchestrator()
+    run = {"final_output": "answer", "human_label": "pass", "tool_calls": []}
+    result = orch.evaluate(run)
+    assert result.outcome == True
+
+def test_trajectory_scorer_penalizes_backtracking():
+    tool_calls = [
+        {"tool": "search", "input": "query", "output": "r1", "error": None},
+        {"tool": "search", "input": "query", "output": "r1", "error": None},  # repeat
+        {"tool": "answer", "input": "r1", "output": "done", "error": None},
+    ]
+    orch = EvalOrchestrator()
+    result = orch.evaluate({"final_output": "done", "tool_calls": tool_calls})
+    assert result.trajectory_efficiency < 1.0
+
+def test_component_scorer_captures_error_rate():
+    tool_calls = [
+        {"tool": "api_call", "input": "x", "output": None, "error": "timeout"},
+        {"tool": "api_call", "input": "y", "output": "ok", "error": None},
+    ]
+    orch = EvalOrchestrator()
+    result = orch.evaluate({"final_output": "ok", "tool_calls": tool_calls})
+    assert result.component_errors["api_call"] == 0.5  # 1 of 2 calls errored
+
+# pytest tests/unit/test_eval.py -v`,
+    start: [
+      { title: "Prepare an agent run JSON", body: "Structure: <code>{\"final_output\": \"...\", \"human_label\": \"pass\", \"tool_calls\": [{\"tool\": \"...\", \"input\": \"...\", \"output\": \"...\", \"error\": null}]}</code>" },
+      { title: "Run evaluation", body: "<code>verdict evaluate --run agent_run.json</code> — prints outcome, trajectory efficiency, and component error rates." },
+      { title: "Batch evaluation", body: "<code>verdict evaluate --dataset data/agent_runs/</code> to evaluate a directory of JSON run files. Results are aggregated and written to the database." },
+      { title: "View component breakdown", body: "Check <code>report.json</code> for the <code>component_errors</code> dict. Any tool with error_rate > 0.1 deserves investigation." },
+      { title: "Run eval tests", body: "<code>pytest tests/unit/test_eval.py -v</code>" }
+    ]
+  },
+
+  {
+    tag: "Module 08",
+    title: "Reporter + CI Gate",
+    path: "verdict/report/generator.py · verdict/cli.py · .github/workflows/",
+    problem: {
+      headline: "Surfacing calibration results as human-readable reports and machine-readable CI signals",
+      body: `<p>Calibration metrics sitting in a SQLite database are invisible. Teams need: an HTML report for humans (with trend charts and bias flags), a JSON report for other tools, a shields.io badge for the README, and a CI gate that fails the pipeline if kappa drops below the project's quality bar.</p>
+<p>The GitHub Actions gate must be reusable — any downstream repo using VERDICT as an evaluation tool should be able to wire the calibration check into their CI without copy-pasting the YAML.</p>`,
+      pills: ["HTML report", "JSON report", "shields.io badge", "Reusable workflow", "Exit code gate"]
+    },
+    solution: {
+      headline: "Jinja2 HTML + JSON + badge + GitHub reusable workflow",
+      body: `<p><code>ReportGenerator</code> renders <code>report.html.j2</code> (Jinja2 template) into a standalone HTML file with inline Chart.js (kappa trend chart), a confusion matrix table, per-class precision/recall, and color-coded bias flags. No external CDN — fully offline-renderable.</p>
+<p><code>verdict gate --min-kappa 0.7</code> reads the latest calibration record from SQLite and exits with code 1 if kappa &lt; threshold. The GitHub Actions reusable workflow (<code>.github/workflows/verdict-gate.yml</code>) wraps this call with <code>uses: premchand916/verdict-llms/.github/workflows/verdict-gate.yml</code>.</p>`,
+      pills: ["Jinja2", "Chart.js inline", "badge.json", "Exit code 1 on fail", "Reusable workflow"]
+    },
+    arch: `<span class="node">verdict report --output report.html</span>
+  <span class="arrow">└──</span> ReportGenerator
+        <span class="arrow">├──</span> load CalibrationRecord from SQLite
+        <span class="arrow">├──</span> render report.html.j2 → report.html
+        <span class="arrow">│</span>     <span class="label">Chart.js kappa trend (inline CDN-free)</span>
+        <span class="arrow">│</span>     <span class="label">confusion matrix table</span>
+        <span class="arrow">│</span>     <span class="label">bias flags (red/green)</span>
+        <span class="arrow">├──</span> write report.json
+        <span class="arrow">└──</span> write badge.json  <span class="label">← shields.io endpoint format</span>
+
+<span class="node">verdict gate --min-kappa 0.7</span>
+  <span class="arrow">└──</span> kappa >= 0.7 → exit(0)  <span class="label">CI passes</span>
+       kappa <  0.7 → exit(1)  <span class="label">CI fails</span>
+
+<span class="node">.github/workflows/verdict-gate.yml</span>
+  <span class="label">on: workflow_call (reusable)</span>
+  <span class="label">inputs: min_kappa, dataset, judge, provider</span>`,
+    works: `<p>After <code>verdict calibrate</code> writes results to SQLite, <code>verdict report</code> reads the most recent <code>CalibrationRecord</code> and renders the Jinja2 template. The template uses Chart.js (the library code is embedded inline — no external request) to draw the kappa trend line across all historical calibration runs.</p>
+<p>The badge JSON follows the shields.io endpoint format: <code>{"schemaVersion": 1, "label": "kappa", "message": "0.82", "color": "brightgreen"}</code>. Host this file on GitHub Pages or a static server and point your shields.io badge URL to it.</p>
+<p>The <strong>FastAPI dashboard</strong> (<code>dashboard/app.py</code>) provides a live web view: <code>verdict dashboard</code> starts it on <code>localhost:8000</code> with auto-refresh.</p>`,
+    test: `# Test the gate exit code
+def test_gate_passes_when_kappa_above_threshold(tmp_path, monkeypatch):
+    # Mock DB to return kappa=0.85
+    monkeypatch.setattr(
+        "verdict.calibration.engine.CalibrationEngine.get_latest",
+        lambda: CalibrationRecord(kappa=0.85, ...)
+    )
+    runner = CliRunner()
+    result = runner.invoke(app, ["gate", "--min-kappa", "0.7"])
+    assert result.exit_code == 0
+
+def test_gate_fails_when_kappa_below_threshold(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "verdict.calibration.engine.CalibrationEngine.get_latest",
+        lambda: CalibrationRecord(kappa=0.55, ...)
+    )
+    runner = CliRunner()
+    result = runner.invoke(app, ["gate", "--min-kappa", "0.7"])
+    assert result.exit_code == 1
+
+# Full e2e (no mocks): run calibrate then gate
+# verdict calibrate --dataset data/sample --judge l0
+# verdict gate --min-kappa 0.4   # passes (L0 kappa is ~0)
+# verdict gate --min-kappa 0.7   # fails`,
+    start: [
+      { title: "Run a full calibration first", body: "<code>verdict calibrate --dataset data/sample --judge l0</code> — this populates the SQLite database that the reporter reads." },
+      { title: "Generate the HTML report", body: "<code>verdict report --output report.html</code> then open <code>report.html</code> in your browser." },
+      { title: "Start the dashboard", body: "<code>verdict dashboard</code> — opens FastAPI on <code>http://localhost:8000</code> with live charts." },
+      { title: "Wire CI gate into GitHub Actions", body: "Add to your workflow: <code>uses: premchand916/verdict-llms/.github/workflows/verdict-gate.yml@main</code> with <code>inputs: min_kappa: 0.7</code>." },
+      { title: "Host your badge", body: "Copy <code>badge.json</code> to GitHub Pages. Add to your README: <code>![kappa](https://img.shields.io/endpoint?url=https://your-site/badge.json)</code>" }
+    ]
+  }
+];
+
+let currentModule = 0;
+let currentTab = 'problem';
+let dialAngle = 0;
+
+function buildNav() {
+  const nav = document.getElementById('nav-list');
+  MODULES.forEach((m, i) => {
+    const div = document.createElement('div');
+    div.className = 'nav-item' + (i === 0 ? ' active' : '');
+    div.onclick = () => selectModule(i);
+    div.innerHTML = `<span class="nav-num">${String(i+1).padStart(2,'0')}</span><span class="nav-name">${m.title}</span>`;
+    nav.appendChild(div);
+  });
+}
+
+function selectModule(idx) {
+  currentModule = idx;
+  const m = MODULES[idx];
+
+  document.getElementById('mod-tag').textContent = m.tag;
+  document.getElementById('mod-title').textContent = m.title;
+  document.getElementById('mod-path').textContent = m.path;
+
+  document.querySelectorAll('.nav-item').forEach((el, i) => {
+    el.classList.toggle('active', i === idx);
+  });
+
+  const pct = Math.round(((idx + 1) / MODULES.length) * 100);
+  document.getElementById('temp-fill').style.width = pct + '%';
+  document.getElementById('temp-pct').textContent = (idx+1) + '/' + MODULES.length;
+
+  spinDial();
+  switchTab(currentTab);
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+
+  const m = MODULES[currentModule];
+  const panels = document.getElementById('tab-panels');
+
+  let html = '';
+
+  if (tab === 'problem') {
+    html = `
+      <div class="panel active">
+        <div class="block">
+          <div class="block-label">Core Problem</div>
+          <p>${m.problem.body}</p>
+        </div>
+        <div class="block">
+          <div class="block-label">Key Concerns</div>
+          <div class="pill-row">${m.problem.pills.map(p=>`<span class="pill red">${p}</span>`).join('')}</div>
+        </div>
+      </div>`;
+  } else if (tab === 'solution') {
+    html = `
+      <div class="panel active">
+        <div class="block">
+          <div class="block-label">Approach</div>
+          <p>${m.solution.body}</p>
+        </div>
+        <div class="block">
+          <div class="block-label">Key Components</div>
+          <div class="pill-row">${m.solution.pills.map(p=>`<span class="pill">${p}</span>`).join('')}</div>
+        </div>
+      </div>`;
+  } else if (tab === 'arch') {
+    html = `
+      <div class="panel active">
+        <div class="block">
+          <div class="block-label">Architecture Diagram</div>
+          <div class="arch-diagram">${m.arch}</div>
+        </div>
+      </div>`;
+  } else if (tab === 'works') {
+    html = `
+      <div class="panel active">
+        <div class="block">
+          <div class="block-label">Execution Flow</div>
+          <p>${m.works}</p>
+        </div>
+      </div>`;
+  } else if (tab === 'test') {
+    html = `
+      <div class="panel active">
+        <div class="block">
+          <div class="block-label">Test Cases</div>
+          <pre>${escHtml(m.test)}</pre>
+        </div>
+      </div>`;
+  } else if (tab === 'start') {
+    const steps = m.start.map((s,i) => `
+      <div class="step">
+        <div class="step-num">${i+1}</div>
+        <div class="step-body"><strong>${s.title}</strong>${s.body}</div>
+      </div>`).join('');
+    html = `
+      <div class="panel active">
+        <div class="block">
+          <div class="block-label">Getting Started</div>
+          <div class="step-list">${steps}</div>
+        </div>
+      </div>`;
+  }
+
+  panels.innerHTML = html;
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function spinDial() {
+  dialAngle += 45;
+  const tick = document.getElementById('dial-tick');
+  tick.style.transform = `translateX(-50%) rotate(${dialAngle}deg)`;
+  tick.style.transformOrigin = '50% 36px';
+  tick.style.transition = 'transform 0.4s cubic-bezier(0.34,1.56,0.64,1)';
+}
+
+// Steam canvas
+(function() {
+  const canvas = document.getElementById('steam-canvas');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+  let W, H;
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function createParticle() {
+    return {
+      x: Math.random() * W,
+      y: H + 10,
+      r: 2 + Math.random() * 8,
+      speed: 0.3 + Math.random() * 0.8,
+      drift: (Math.random() - 0.5) * 0.4,
+      life: 1.0,
+      decay: 0.002 + Math.random() * 0.004
+    };
+  }
+
+  function tick() {
+    ctx.clearRect(0, 0, W, H);
+    if (particles.length < 35) particles.push(createParticle());
+    particles = particles.filter(p => p.life > 0);
+    particles.forEach(p => {
+      p.y -= p.speed;
+      p.x += p.drift;
+      p.r += 0.03;
+      p.life -= p.decay;
+      const alpha = p.life * 0.18;
+      const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3);
+      grad.addColorStop(0, `rgba(220,38,38,${alpha})`);
+      grad.addColorStop(1, 'rgba(220,38,38,0)');
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * 3, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    });
+    requestAnimationFrame(tick);
+  }
+  tick();
+})();
+
+// Init
+buildNav();
+switchTab('problem');
+</script>
